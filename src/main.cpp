@@ -187,7 +187,9 @@ int WINAPI wWinMain(HINSTANCE hinstance, HINSTANCE, LPWSTR, int show) try
 		throw WindowsError{ "CreateWindowEx()" };
 	}
 
-	ShowWindow(hwnd, show);
+	// Start minimized to the tray; the tray icon shows the window again.
+	(void)show;
+	ShowWindow(hwnd, SW_HIDE);
 	UpdateWindow(hwnd);
 
 	MSG message;

@@ -51,7 +51,7 @@ namespace pingstats // export
 
 	// Optional second destination for ping results: everything that goes
 	// into the SQLite log is also queued for a PostgreSQL server and sent
-	// there once a minute.
+	// there every few seconds.
 	//
 	// The insert never happens on the caller's thread. Results arrive on the
 	// UI thread (the ping threads hand them over with SendMessage), and a
@@ -84,7 +84,7 @@ namespace pingstats // export
 		std::string _table{ "stash.pingstats" };
 		std::string _hostname{ computerName() };
 
-		std::uint32_t _syncSeconds{ 60 };
+		std::uint32_t _syncSeconds{ 3 };
 
 		// Counted in days like the SQLite log's retentionDays, but enforced
 		// a whole week at a time: a weekly partition is only dropped once
@@ -109,7 +109,6 @@ namespace pingstats // export
 
 		bool _partitioned{};
 		std::int64_t _currentWeekStartMs{ -1 };
-		bool _reportedFailure{};
 
 		std::mutex _mutex;
 		std::condition_variable _condition;
@@ -138,7 +137,7 @@ namespace pingstats // export
 		// db {
 		//     postgresUri = ;               // empty = no PostgreSQL sync
 		//     postgresTable = stash.pingstats;   // schema optional
-		//     postgresSyncSeconds = 60;
+		//     postgresSyncSeconds = 3;
 		//     postgresRetentionDays = 30;
 		// }
 		//
@@ -229,7 +228,7 @@ namespace pingstats // export
 			// it gets the connection up (so a short session still syncs,
 			// and shutdown has somewhere to send the tail), and a wrong URI
 			// is reported within seconds instead of within a minute.
-			auto interval{ cr::seconds{ 5 } };
+			auto interval{ cr::seconds{ std::min(5u, _syncSeconds) } };
 
 			for (;;)
 			{
@@ -352,8 +351,6 @@ namespace pingstats // export
 
 				return false;
 			}
-
-			_reportedFailure = false;
 
 			return true;
 		}
@@ -868,27 +865,11 @@ namespace pingstats // export
 			return ok;
 		}
 
-		// Only the first failure of an outage is shown, so a misconfigured
-		// URI is noticed immediately while a server that stays down doesn't
-		// bury the user in message boxes. The box gets its own detached
-		// thread: waiting for someone to click OK here would stall the
-		// queue and, worse, hold up shutdown until the box is dismissed.
-		void reportFailure(const std::string& what)
+		// Failures are not surfaced: the rows stay queued and the next tick
+		// simply tries again, so a server that is down only costs a skipped
+		// upload. SQLite still has every result.
+		void reportFailure(const std::string&)
 		{
-			if (_reportedFailure)
-			{
-				return;
-			}
-
-			_reportedFailure = true;
-
-			const auto message{ what +
-				"\r\n\r\nPing results are still written to the SQLite log, "
-				"and syncing will keep retrying in the background." };
-
-			std::thread{ [message] {
-				wa::showMessageBox("PostgreSQL sync", message);
-			} }.detach();
 		}
 	};
 }
