@@ -17,7 +17,7 @@ db {
 	restoreMinutes = 60;
 	postgresUri = ;
 	postgresTable = stash.pingstats;
-	postgresSyncSeconds = 60;
+	postgresSyncSeconds = 3;
 	postgresRetentionDays = 30;
 }
 ```
